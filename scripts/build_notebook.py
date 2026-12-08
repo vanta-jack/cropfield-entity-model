@@ -28,6 +28,7 @@ code(r"""
 import os, re, io, json, glob, time, random, shutil, pickle, platform
 from pathlib import Path
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -130,15 +131,17 @@ def read_yolo(txt):
     rows = [l.split() for l in open(txt) if l.strip()]
     return np.array(rows, np.float32).reshape(-1, 5)
 
+POOL = ThreadPoolExecutor(32)   # Kaggle inputs are network-mounted, so file reads are done in parallel
+
+def image_size(p):
+    with Image.open(p) as im:
+        return im.size
+
 def scan_yolo(images_dir, labels_dir, source):
-    recs = []
-    for p in sorted(Path(images_dir).iterdir()):
-        if p.suffix.lower() in IMG_EXT:
-            with Image.open(p) as im:
-                w, h = im.size
-            recs.append(dict(source=source, path=str(p), stem=p.stem, w=w, h=h,
-                             boxes=read_yolo(Path(labels_dir) / f"{p.stem}.txt")))
-    return recs
+    paths = [p for p in sorted(Path(images_dir).iterdir()) if p.suffix.lower() in IMG_EXT]
+    sizes = POOL.map(image_size, paths)
+    boxes = POOL.map(lambda p: read_yolo(Path(labels_dir) / f"{p.stem}.txt"), paths)
+    return [dict(source=source, path=str(p), stem=p.stem, w=w, h=h, boxes=b) for p, (w, h), b in zip(paths, sizes, boxes)]
 
 sard = [r for s in ("train", "valid", "test") for r in scan_yolo(ROOT["sard"] / s / "images", ROOT["sard"] / s / "labels", "sard")]
 waid = [r for s in ("train", "test") for r in scan_yolo(ROOT["waid"] / "images" / s, ROOT["waid"] / "labels" / s, "waid")]
@@ -273,7 +276,7 @@ def make_session(onnx_bytes):
 def embed(paths, sess, batch=64):
     out = []
     for i in range(0, len(paths), batch):
-        x = np.stack([gate_preprocess(Image.open(p)) for p in paths[i:i + batch]])
+        x = np.stack(list(POOL.map(lambda p: gate_preprocess(Image.open(p)), paths[i:i + batch])))
         out.append(sess.run(None, {"images": x})[0])
     return np.concatenate(out).astype(np.float32)
 

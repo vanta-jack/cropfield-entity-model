@@ -8,3 +8,4 @@ outputs/
 kaggle.json
 .venv/
 kaggle/smoke/
+kaggle/full/
