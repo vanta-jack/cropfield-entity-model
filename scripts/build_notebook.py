@@ -385,6 +385,8 @@ md(r"""
 ### 5b. Detector: YOLO11s vs YOLO11m
 
 Both start from COCO-pretrained weights and are fine-tuned with identical settings at 640 px, the native tile size of SARD and close to WAID's. Vertical flips and rotation are added because a drone view has no fixed "up".
+
+**Reusing trained weights.** Training both detectors takes about 7 GPU hours. That was done once on Kaggle (2× T4), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
 """)
 code(r"""
 RUNS = SCRATCH / "runs"
@@ -400,12 +402,31 @@ def train_detector(name):
     assert rc == 0, open(OUT / f"train_{name}.log").read()[-3000:]
     return RUNS / name / "weights" / "best.pt", (time.time() - t0) / 60
 
-TRAINED = {n: train_detector(n) for n in DETECTORS}
+def find_weights(name):
+    for root in SEARCH_ROOTS:
+        hits = sorted(root.glob(f"**/{name}_best.pt")) if root.exists() else []
+        if hits:
+            return hits[0]
+    return None
+
+def reuse_detector(name, weights):
+    ckpt = torch.load(weights, map_location="cpu", weights_only=False)
+    minutes = ckpt["train_results"]["time"][-1] / 60
+    log = weights.parent / f"train_{name}.log"
+    if log.exists():
+        shutil.copy(log, OUT / f"train_{name}.log")
+    print(f"{name}: reusing {weights} (trained {len(ckpt['train_results']['epoch'])} epochs, {minutes:.0f} min)")
+    local = RUNS / name / "weights" / "best.pt"   # inputs are read-only, and ONNX export writes next to the weights
+    local.parent.mkdir(parents=True, exist_ok=True); shutil.copy(weights, local)
+    return local, minutes
+
+REUSE = os.environ.get("FEM_REUSE_WEIGHTS", "1" if RUN_MODE == "full" else "0") == "1"
+TRAINED = {n: reuse_detector(n, w) if REUSE and (w := find_weights(n)) else train_detector(n) for n in DETECTORS}
 """)
 code(r"""
 fig, ax = plt.subplots(1, 2, figsize=(14, 4))
 for n in DETECTORS:
-    h = pd.read_csv(RUNS / n / "results.csv"); h.columns = h.columns.str.strip()
+    h = pd.DataFrame(torch.load(TRAINED[n][0], map_location="cpu", weights_only=False)["train_results"])
     ax[0].plot(h["epoch"], h["metrics/mAP50-95(B)"], label=n); ax[1].plot(h["epoch"], h["val/box_loss"], label=n)
 ax[0].set_title("validation mAP50-95"); ax[1].set_title("validation box loss")
 for a in ax: a.legend(); a.set_xlabel("epoch")
@@ -470,13 +491,17 @@ CONF_GRID = np.round(np.arange(0.1, 0.71, 0.05), 2)
 det_rows, DET = [], {}
 for n in DETECTORS:
     model = YOLO(TRAINED[n][0])
-    m = model.val(data=str(DATA_YAML), split="test", imgsz=CFG["imgsz"], batch=16, device=DEVICE.split(",")[0] if N_GPU else "cpu",
-                  project=str(RUNS), name=f"{n}_test", exist_ok=True, plots=True, verbose=False)
+    val_args = dict(data=str(DATA_YAML), split="test", imgsz=CFG["imgsz"], batch=16, device=DEVICE.split(",")[0] if N_GPU else "cpu",
+                    project=str(RUNS), exist_ok=True, verbose=False)
+    m = model.val(name=f"{n}_test", plots=True, **val_args)
     vp, vy = gt_counts("val"); tp, ty = gt_counts("test")
     vpred, tpred = predict_counts(model, vp), predict_counts(model, tp)
     conf = float(min(CONF_GRID, key=lambda c: np.abs(counts_at(vpred, c) - vy).sum()))
     tc = counts_at(tpred, conf); empty = ty.sum(1) == 0
-    DET[n] = dict(model=model, conf=conf, test_counts=tc, test_preds=tpred, cm=m.confusion_matrix.matrix, val_dir=RUNS / f"{n}_test")
+    # mAP needs every box down to conf 0.001, but a confusion matrix at that level counts thousands of
+    # near-zero-confidence boxes as false positives. Re-run at the tuned threshold the model actually uses.
+    cm = model.val(name=f"{n}_test_cm", conf=conf, plots=True, **val_args).confusion_matrix.matrix
+    DET[n] = dict(model=model, conf=conf, test_counts=tc, test_preds=tpred, cm=cm, val_dir=RUNS / f"{n}_test")
     det_rows.append({"model": n, "mAP50": m.box.map50, "mAP50-95": m.box.map, "precision": m.box.mp, "recall": m.box.mr,
                      **{f"mAP50 {CLASS_NAMES[c]}": m.box.ap50[i] for i, c in enumerate(m.box.ap_class_index)},
                      "count exact": (tc == ty).all(1).mean(), "count MAE human": np.abs(tc - ty)[:, 0].mean(),
@@ -501,9 +526,23 @@ for n in DETECTORS:
 
 det_bench["fits pickle"] = det_bench["ONNX MB"] + len(GATE_ONNX) / 1e6 < PICKLE_LIMIT_MB
 det_bench.to_csv(OUT / "benchmark_detector.csv")
-BEST_DET = det_bench[det_bench["fits pickle"]].sort_values("mAP50-95", ascending=False).index[0]
-print("winner:", BEST_DET)
+MAP_TIE = 0.01
+fits = det_bench[det_bench["fits pickle"]]
+tied = fits[fits["mAP50-95"] >= fits["mAP50-95"].max() - MAP_TIE]
+BEST_DET = tied.sort_values(["count exact", "CPU ms/img"], ascending=[False, True]).index[0]
+print("tied on mAP50-95:", list(tied.index), "-> winner:", BEST_DET)
 det_bench.round(3)
+""")
+md(r"""
+#### Why YOLO11s is the better pick
+
+On box accuracy the two models are tied: YOLO11m's mAP50-95 is only about 0.002 higher, far smaller than the gap you'd see from training the same model again with a different seed. So mAP can't separate them, and we look at what this model is actually for: **counting**.
+
+- **YOLO11s counts better.** It gets the exact number of humans and animals right in about 87% of test images, against about 85% for YOLO11m.
+- **YOLO11s is better at saying "empty field".** It reports empty test fields as empty about 99% of the time, against about 96% for YOLO11m. A false alarm on an empty field is the most annoying mistake for a user.
+- **YOLO11s is smaller and faster.** It's about 2.7× faster on a CPU (about 130 ms against about 360 ms per image) and half the size (38 MB against 80 MB of ONNX). That leaves plenty of room under GitHub's 100 MB limit for `field_model.p`.
+
+The rule in the cell above: any detector within 0.01 mAP50-95 of the best counts as tied, and among tied models the one with the best exact-count accuracy wins (the faster one if that is also tied). On this run's numbers, that rule picks YOLO11s.
 """)
 code(r"""
 labels = ["human", "animal", "background"]

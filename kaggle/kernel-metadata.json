@@ -13,7 +13,8 @@
     "sugamg/wildlife-aerial-imagery-dataset",
     "ziya07/uav-based-agricultural-image-dataset",
     "tapakah68/selfies-id-images-dataset",
-    "xthink/coco-2017-val-images"
+    "xthink/coco-2017-val-images",
+    "justinencabo/field-entity-model-weights"
   ],
   "competition_sources": [],
   "kernel_sources": [],
