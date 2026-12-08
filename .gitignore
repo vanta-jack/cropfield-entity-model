@@ -7,3 +7,4 @@ outputs/
 *.onnx
 kaggle.json
 .venv/
+kaggle/smoke/
