@@ -1,0 +1,21 @@
+{
+  "id": "justinencabo/field-entity-model",
+  "title": "field-entity-model",
+  "code_file": "field_entity_model.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "nikolasgegenava/sard-search-and-rescue",
+    "sugamg/wildlife-aerial-imagery-dataset",
+    "ziya07/uav-based-agricultural-image-dataset",
+    "tapakah68/selfies-id-images-dataset",
+    "xthink/coco-2017-val-images"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
