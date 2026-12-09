@@ -1,0 +1,129 @@
+{
+ "p_file": "models/field_model.p",
+ "p_size": 53499129,
+ "parts": {
+  "gate_onnx": {
+   "offset": 41620515,
+   "length": 11877172
+  },
+  "detector_onnx": {
+   "offset": 128,
+   "length": 37929846
+  },
+  "gate_mean": {
+   "offset": 37930115,
+   "length": 3840
+  },
+  "gate_precision": {
+   "offset": 37934047,
+   "length": 3686400
+  }
+ },
+ "gate": {
+  "method": "mahalanobis",
+  "threshold": 49.430477142333984,
+  "input_size": 224,
+  "backbone": "mobilenet_v3_large IMAGENET1K_V2 (features+avgpool)",
+  "norm_mean": [
+   0.48500001430511475,
+   0.4560000002384186,
+   0.4059999883174896
+  ],
+  "norm_std": [
+   0.2290000021457672,
+   0.2240000069141388,
+   0.22499999403953552
+  ]
+ },
+ "detector": {
+  "name": "yolo11s",
+  "imgsz": 640,
+  "conf": 0.3,
+  "iou": 0.6
+ },
+ "class_names": {
+  "0": "human",
+  "1": "animal"
+ },
+ "benchmarks": {
+  "gate": [
+   {
+    "method": "mahalanobis",
+    "in-domain pass": 0.9684044233807267,
+    "reject selfie": 1.0,
+    "reject coco": 1.0,
+    "reject agri": 1.0,
+    "off-topic reject": 1.0,
+    "balanced acc": 0.9842022116903634,
+    "AUROC": 0.9996906210530695
+   },
+   {
+    "method": "cosine_centroid",
+    "in-domain pass": 0.9605055292259084,
+    "reject selfie": 1.0,
+    "reject coco": 0.9975,
+    "reject agri": 1.0,
+    "off-topic reject": 0.9991503823279524,
+    "balanced acc": 0.9798279557769304,
+    "AUROC": 0.9991886352563147
+   },
+   {
+    "method": "one_class_svm",
+    "in-domain pass": 0.9494470774091627,
+    "reject selfie": 0.034482758620689655,
+    "reject coco": 0.35,
+    "reject agri": 0.755,
+    "off-topic reject": 0.38657604078164826,
+    "balanced acc": 0.6680115590954054,
+    "AUROC": 0.8044657944999001
+   }
+  ],
+  "detector": [
+   {
+    "model": "yolo11s",
+    "mAP50": 0.9362573178837297,
+    "mAP50-95": 0.5828964132013672,
+    "precision": 0.9537759366957506,
+    "recall": 0.9048098116812857,
+    "mAP50 human": 0.9285330926521912,
+    "mAP50 animal": 0.9439815431152683,
+    "count exact": 0.8704581358609794,
+    "count MAE human": 0.11137440758293839,
+    "count MAE animal": 0.0703001579778831,
+    "empty-field acc": 0.9939024390243902,
+    "conf": 0.3,
+    "train min": 162.4945,
+    "ONNX MB": 37.929846,
+    "CPU ms/img": 129.93767261505127,
+    "fits pickle": true
+   },
+   {
+    "model": "yolo11m",
+    "mAP50": 0.9385195586858573,
+    "mAP50-95": 0.5852845539770652,
+    "precision": 0.949996498817002,
+    "recall": 0.9051925156427875,
+    "mAP50 human": 0.9289380567335029,
+    "mAP50 animal": 0.9481010606382118,
+    "count exact": 0.8515007898894155,
+    "count MAE human": 0.13270142180094788,
+    "count MAE animal": 0.061611374407582936,
+    "empty-field acc": 0.9634146341463414,
+    "conf": 0.2,
+    "train min": 240.07999999999998,
+    "ONNX MB": 80.431938,
+    "CPU ms/img": 307.9019784927368,
+    "fits pickle": true
+   }
+  ]
+ },
+ "created": "2026-12-08 17:47:42",
+ "samples": [
+  "cattle.jpg",
+  "closeup_off_topic.jpg",
+  "empty_field.jpg",
+  "humans_in_field.jpg",
+  "sheep.jpg",
+  "street_photo_off_topic.jpg"
+ ]
+}

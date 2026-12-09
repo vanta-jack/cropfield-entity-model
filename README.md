@@ -14,4 +14,5 @@ Counts **humans** and **unwanted animals** (sheep, cattle) in low-altitude drone
 - Notebook: `notebooks/field_entity_model.ipynb` (load → explore → features/labels → split → train → evaluate → predict → save/reload)
 - Model: `models/field_model.p` (pickle; see `docs/reference/field-model-bundle.md`), loaded by `field_model.py`
 - App: `streamlit run app.py` (see `docs/how-to/deploy-streamlit.md`)
+- Web: static in-browser version in `index.html` + `web/` for GitHub Pages (see `docs/how-to/github-pages.md`)
 - Docs: `docs/` ([Diátaxis](https://diataxis.fr/) layout)

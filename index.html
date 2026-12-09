@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cropfield Entity Identifier</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="web/style.css">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.min.js"></script>
+<script src="web/app.js" defer></script>
+</head>
+<body>
+<header><a href="https://github.com/vanta-jack/cropfield-entity-model">Source</a></header>
+<div class="layout">
+  <aside>
+    <h2>Model</h2>
+    <p id="model-gate">Gate: …</p>
+    <p id="model-det">Detector: …</p>
+    <p class="caption">Detector benchmark (held-out test split)</p>
+    <div class="tablewrap"><table id="bench-det"></table></div>
+    <p class="caption">Gate benchmark (held-out test split)</p>
+    <div class="tablewrap"><table id="bench-gate"></table></div>
+    <p class="caption" id="trained"></p>
+  </aside>
+  <main>
+    <h1>Field Entity Model</h1>
+    <p>Upload a <b>low-altitude drone photo</b> of a field. The model counts <b>humans</b> and <b>unwanted animals</b>
+      (sheep and cattle), says when the field is <b>empty</b>, and rejects photos that aren't a drone view (selfies, street photos, close-ups).</p>
+
+    <label class="field" for="file">Photo</label>
+    <div class="drop" id="drop">
+      <label class="btn" id="upload-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Upload
+        <input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden disabled></label>
+      <span class="caption" id="file-name">JPG, PNG, WEBP · runs in your browser, nothing is uploaded</span>
+    </div>
+
+    <label class="field" for="sample">…or try a sample</label>
+    <select id="sample" disabled><option value="">(none)</option></select>
+
+    <div id="loading">
+      <p class="caption" id="load-text">Loading model …</p>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+
+    <div class="result" id="result" hidden>
+      <canvas id="canvas"></canvas>
+      <div>
+        <div class="alert" id="alert"></div>
+        <div class="metrics" id="metrics">
+          <div class="metric"><div class="label">Humans</div><div class="value" id="humans"></div></div>
+          <div class="metric"><div class="label">Animals</div><div class="value" id="animals"></div></div>
+        </div>
+        <p class="caption" id="score"></p>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
