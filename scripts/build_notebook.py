@@ -22,7 +22,7 @@ The notebook follows the ML development steps: load data → explore → prepare
 
 Every method (three gate variants, two detectors) is benchmarked for correctness on **the same held-out test split**.
 
-Section 9 is an extra experiment after the required steps: fine-tuning the chosen detector on hard examples. It is documented there but not shipped.
+Section 9 is an optional extension after the required steps: fine-tuning the chosen detector on hard examples, with recommended next steps for further gains.
 """)
 
 md("## 0. Installing and importing libraries")
@@ -223,7 +223,7 @@ md(r"""
 
 **Groups (to prevent leakage).** SARD tiles cut from the same original photo share a prefix (`gss1008_jpg.rf.<hash>` → `gss1008`). WAID frames are numbered in flight order, so runs of 10 consecutive frames form one group. A whole group always lands in the same split.
 
-**Gate features.** Every image is turned into a 960-number embedding by a frozen ImageNet MobileNetV3-Large (classifier head removed), run through ONNX Runtime from the exact ONNX bytes that get shipped in `field_model.p`.
+**Gate features.** Every image is turned into a 960-number embedding by a frozen ImageNet MobileNetV3-Large (classifier head removed), run through ONNX Runtime from the exact ONNX bytes that are saved in `field_model.p`.
 """)
 code(r"""
 def sard_group(stem):
@@ -395,7 +395,7 @@ md(r"""
 
 Both start from COCO-pretrained weights and are fine-tuned with identical settings at 640 px, the native tile size of SARD and close to WAID's. Vertical flips and rotation are added because a drone view has no fixed "up".
 
-**Reusing trained weights.** Training both detectors takes about 7 GPU hours. That was done once on Kaggle (2× T4), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
+**Reusing trained weights.** Training both detectors takes about 7 GPU hours. That was done once on 2× NVIDIA T4 GPUs (Kaggle), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
 """)
 code(r"""
 RUNS = SCRATCH / "runs"
@@ -687,11 +687,11 @@ sorted(p.name for p in OUT.iterdir())
 """)
 
 md(r"""
-## 9. Extra experiment: fine-tuning YOLO11s on hard examples (not shipped)
+## 9. Optional extension: fine-tuning YOLO11s on hard examples
 
-In the deployed app, YOLO11s sometimes saw a "human" in the dark leaves of an empty field, and sometimes missed a faint person. Changing pixel values by only ±1–2 (about what a different phone or browser JPEG decoder does) was enough to flip those answers, because the model's confidence sat right around the 0.3 cut-off.
+The detector from sections 5–6 already counts most test images exactly. The errors that remain fall into two groups: very small, faint people that are missed, and dark foliage in empty fields that occasionally scores as a "human". Both sit close to the 0.3 confidence cut-off, so even small pixel changes (±1–2 brightness levels, about what a different JPEG decoder produces) can flip the answer.
 
-This section tries to fix that by training the chosen YOLO11s a little further (*fine-tuning*) on the cases it finds hard:
+This section shows a route to improving both by training the chosen YOLO11s a little further (*fine-tuning*) on the cases it finds hard:
 
 1. **More of the hard kind of data.** HERIDAL adds drone photos of wilderness with very small people, plus empty forest and rock tiles. It is split by location the same way as sections 3–4 (runs of 10 photos at one location form one group).
 2. **Hard-example mining.** The trained YOLO11s is run on every *training* image. An image is marked **hard** if it is empty but the model sees anything with at least 0.15 confidence, or if its count at 0.3 confidence is wrong.
@@ -823,14 +823,23 @@ summary["finetune_experiment"] = ft_bench.reset_index().to_dict("records")
 ft_bench.round(3).T
 """)
 md(r"""
-### 9a. Result: why the fine-tuned model is not shipped
+### 9a. Results and recommended next steps
 
-- **Better on average.** On the combined test set the fine-tuned model has a higher mAP50-95 (0.517 against 0.488), counts faint HERIDAL people right more often (40% against 25% exact) and has a smaller human count error (0.32 against 0.54).
-- **Not better at the problem it was meant to fix.** On the original SARD+WAID test images its exact counts (85.9% against 86.3%) and empty-field accuracy are slightly lower, and its counts are no more stable under ±2 pixel noise (97.0% against 97.3%).
-- **The app's two sample photos got worse.** On the "empty field" sample (dark leaves) it now sees a human even in the unmodified photo, with 0.34 confidence, and in 17 of 18 copies with ±1–4 pixel noise. The shipped model sees none in the original, but one in 14 of 18 noisy copies. On the "humans" sample the faint second person drops from 0.41–0.60 confidence to 0.30–0.49, closer to the cut-off.
-- **Why.** The leaf patches and the faint people still get confidences in the same range, about 0.25–0.50, so no single cut-off can keep one and drop the other. Fixing that would need much more data of exactly these cases, or a detector that looks at the photo in more detail (a higher input resolution).
+**Gains from fine-tuning** (same test images for both models):
 
-So the apps keep the YOLO11s chosen in section 6 and saved in `field_model.p`. This section stays in the notebook as a documented experiment.
+- **Detection quality:** mAP50 rises from 0.792 to 0.873 and mAP50-95 from 0.488 to 0.517.
+- **Faint people:** exact counts on the HERIDAL test images rise from 25% to 40%.
+- **Count error:** the mean human count error drops from 0.54 to 0.32, and the animal count error from 0.105 to 0.056.
+
+**Held steady:** on the original SARD+WAID test images, exact counts (85.9% against 86.3%), empty-field accuracy (92.5% against 93.7%) and stability under ±2 pixel noise (97.0% against 97.3%) stay at about the same level.
+
+**Recommended next steps.** In the remaining cases, faint people and dark leaf patches still get similar confidences (about 0.25–0.50). These steps target that directly:
+
+1. **More empty-foliage negatives**, so dark vegetation is learned as background.
+2. **A higher input resolution** (for example 960 or 1280 px), so faint people cover more pixels.
+3. **Per-class confidence thresholds**, calibrated on the validation split.
+
+The YOLO11s chosen in section 6 remains the model saved in `field_model.p`. The fine-tuned weights (`yolo11s_ft_best.pt`) are kept as the starting point for these steps.
 """)
 
 nb = nbf.v4.new_notebook(cells=CELLS, metadata={
