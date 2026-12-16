@@ -9,7 +9,7 @@ def code(s): CELLS.append(nbf.v4.new_code_cell(s.strip("\n")))
 md(r"""
 # Field Entity Model: humans and unwanted animals from a drone's view
 
-> **Warning: GPU runtime required.** Run this notebook on a GPU with at least an NVIDIA T4 (in Colab: *Runtime → Change runtime type → T4 GPU*). A full run takes an estimated 7–15 hours on a T4-class GPU, and much longer on a CPU.
+> **Warning: GPU runtime required.** The complete pipeline can run in Google Colab with a T4 GPU (in Colab: *Runtime → Change runtime type → T4 GPU*), or faster on Kaggle using its free dual-T4 accelerator. A full run takes an estimated 7–15 hours on a T4-class GPU, and much longer on a CPU.
 >
 > **Keep the session running.** Some steps take a long time, especially dataset download (section 1), detector training (section 5) and fine-tuning (section 9). Keep the tab open and the runtime connected until the last cell finishes; if the runtime disconnects, its progress is lost and the notebook has to be run again from the top.
 
@@ -397,7 +397,7 @@ md(r"""
 
 Both start from COCO-pretrained weights and are fine-tuned with identical settings at 640 px, the native tile size of SARD and close to WAID's. Vertical flips and rotation are added because a drone view has no fixed "up".
 
-**Reusing trained weights.** Training both detectors was done once on 2× NVIDIA T4 GPUs (Kaggle), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
+**Reusing trained weights.** To avoid retraining on every run, the resulting `best.pt` files and training logs are available in the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
 """)
 code(r"""
 RUNS = SCRATCH / "runs"
