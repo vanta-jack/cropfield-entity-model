@@ -22,6 +22,8 @@ The notebook follows the ML development steps: load data → explore → prepare
 
 Every method (three gate variants, two detectors) is benchmarked for correctness on **the same held-out test split**.
 
+**Proof of concept.** The target pests on crop fields are smaller animals such as chickens and goats, but the public drone datasets available for this project have no labelled chickens or goats (WAID's ten species are sheep, cattle, seal, camel, kiang, zebra, crocodile, elephant, deer and horse). Sheep and cattle are therefore used as stand-ins for the `animal` class. This notebook is a proof of concept: the same pipeline can be retrained on chickens, goats or other target animals once labelled drone images of them are available.
+
 Section 9 is an optional extension after the required steps: fine-tuning the chosen detector on hard examples, with recommended next steps for further gains.
 """)
 
