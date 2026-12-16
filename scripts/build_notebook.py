@@ -829,9 +829,9 @@ md(r"""
 
 - **Detection quality:** mAP50 rises from 0.792 to 0.873 and mAP50-95 from 0.488 to 0.517.
 - **Faint people:** exact counts on the HERIDAL test images rise from 25% to 40%.
-- **Count error:** the mean human count error drops from 0.54 to 0.32, and the animal count error from 0.105 to 0.056.
+- **Humans:** human mAP50 rises from 0.644 to 0.799, and the mean human count error drops from 0.54 to 0.32.
 
-**Held steady:** on the original SARD+WAID test images, exact counts (85.9% against 86.3%), empty-field accuracy (92.5% against 93.7%) and stability under ±2 pixel noise (97.0% against 97.3%) stay at about the same level.
+**Held steady:** on the original SARD+WAID test images, exact counts (85.9% against 86.3%) and empty-field accuracy (98.8% against 99.4%) stay at about the same level, as does stability under ±2 pixel noise across all test images (97.0% against 97.3%).
 
 **Recommended next steps.** In the remaining cases, faint people and dark leaf patches still get similar confidences (about 0.25–0.50). These steps target that directly:
 
