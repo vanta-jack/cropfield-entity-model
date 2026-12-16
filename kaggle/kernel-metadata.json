@@ -11,6 +11,7 @@
   "dataset_sources": [
     "nikolasgegenava/sard-search-and-rescue",
     "sugamg/wildlife-aerial-imagery-dataset",
+    "ademarco02/heridal-human",
     "ziya07/uav-based-agricultural-image-dataset",
     "tapakah68/selfies-id-images-dataset",
     "xthink/coco-2017-val-images",

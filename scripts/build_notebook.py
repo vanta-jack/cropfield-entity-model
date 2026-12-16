@@ -9,7 +9,11 @@ def code(s): CELLS.append(nbf.v4.new_code_cell(s.strip("\n")))
 md(r"""
 # Field Entity Model: humans and unwanted animals from a drone's view
 
-**CPEEL4 end-term toy model.** Given a low-altitude drone photo of a field, the model:
+> **Warning: GPU runtime required.** Run this notebook on a GPU with at least an NVIDIA T4 (in Colab: *Runtime → Change runtime type → T4 GPU*). On a CPU, training can take many hours.
+>
+> **Keep the session running.** Some steps take a long time, especially dataset download (section 1), detector training (section 5) and fine-tuning (section 9), which can each run for an hour or more. Keep the tab open and the runtime connected until the last cell finishes; if the runtime disconnects, its progress is lost and the notebook has to be run again from the top.
+
+**CPEEL4 end-term machine learning model.** Given a low-altitude drone photo of a field, the model:
 
 1. **Gate:** decides whether the photo is a low-altitude drone view at all; anything else (selfies, street photos, close-ups) is rejected as *off-topic*.
 2. **Detector:** draws boxes around **humans** (`0`) and **unwanted animals** (`1` = sheep and cattle), counts them, and reports **empty field** when there are none.
@@ -17,6 +21,8 @@ md(r"""
 The notebook follows the ML development steps: load data → explore → prepare features and labels → train/test split → train → evaluate → predict on new input → save and reload the model (`field_model.p`).
 
 Every method (three gate variants, two detectors) is benchmarked for correctness on **the same held-out test split**.
+
+Section 9 is an extra experiment after the required steps: fine-tuning the chosen detector on hard examples. It is documented there but not shipped.
 """)
 
 md("## 0. Installing and importing libraries")
@@ -83,6 +89,7 @@ md(r"""
 |---|---|---|
 | Humans + empty fields | [nikolasgegenava/sard-search-and-rescue](https://www.kaggle.com/datasets/nikolasgegenava/sard-search-and-rescue) | class `0: human`; its empty tiles are the *empty field* negatives |
 | Animals | [sugamg/wildlife-aerial-imagery-dataset](https://www.kaggle.com/datasets/sugamg/wildlife-aerial-imagery-dataset) (WAID) | sheep + cattle → class `1: animal` |
+| Faint humans + empty wilderness (section 9 only) | [ademarco02/heridal-human](https://www.kaggle.com/datasets/ademarco02/heridal-human) (HERIDAL) | class `0: human`; very small people and empty forest/rock tiles |
 | Off-topic (test only) | [tapakah68/selfies-id-images-dataset](https://www.kaggle.com/datasets/tapakah68/selfies-id-images-dataset) | selfies |
 | Off-topic (test only) | [xthink/coco-2017-val-images](https://www.kaggle.com/datasets/xthink/coco-2017-val-images) | everyday photos |
 | Off-topic (test only) | [ziya07/uav-based-agricultural-image-dataset](https://www.kaggle.com/datasets/ziya07/uav-based-agricultural-image-dataset) | plant/soil close-ups |
@@ -93,6 +100,7 @@ code(r"""
 DATASETS = {
     "sard":   ("nikolasgegenava/sard-search-and-rescue", "search-and-rescue"),
     "waid":   ("sugamg/wildlife-aerial-imagery-dataset", "WAID-final - Copy"),
+    "heridal": ("ademarco02/heridal-human", "heridal-human"),
     "agri":   ("ziya07/uav-based-agricultural-image-dataset", "UAVs Images"),
     "selfie": ("tapakah68/selfies-id-images-dataset", "Selfies ID Images dataset"),
     "coco":   ("xthink/coco-2017-val-images", "val2017"),
@@ -113,11 +121,12 @@ def locate(key):
         if root.exists() and (hit := find_dir(root, marker)):
             return hit
     import kagglehub
-    return find_dir(Path(kagglehub.dataset_download(slug)), marker)
+    base = Path(kagglehub.dataset_download(slug))
+    return find_dir(base, marker) or base
 
 ROOT = {k: locate(k) for k in DATASETS}
 for k, v in ROOT.items():
-    print(f"{k:7s} {v}")
+    print(f"{k:8s} {v}")
 assert all(ROOT.values()), "a dataset is missing"
 """)
 
@@ -675,6 +684,153 @@ for n in DETECTORS:
     for f in (RUNS / n).glob("*.png"): shutil.copy(f, OUT / f"{n}_{f.name}")
     for f in (RUNS / f"{n}_test").glob("*.png"): shutil.copy(f, OUT / f"{n}_test_{f.name}")
 sorted(p.name for p in OUT.iterdir())
+""")
+
+md(r"""
+## 9. Extra experiment: fine-tuning YOLO11s on hard examples (not shipped)
+
+In the deployed app, YOLO11s sometimes saw a "human" in the dark leaves of an empty field, and sometimes missed a faint person. Changing pixel values by only ±1–2 (about what a different phone or browser JPEG decoder does) was enough to flip those answers, because the model's confidence sat right around the 0.3 cut-off.
+
+This section tries to fix that by training the chosen YOLO11s a little further (*fine-tuning*) on the cases it finds hard:
+
+1. **More of the hard kind of data.** HERIDAL adds drone photos of wilderness with very small people, plus empty forest and rock tiles. It is split by location the same way as sections 3–4 (runs of 10 photos at one location form one group).
+2. **Hard-example mining.** The trained YOLO11s is run on every *training* image. An image is marked **hard** if it is empty but the model sees anything with at least 0.15 confidence, or if its count at 0.3 confidence is wrong.
+3. **Hard images repeated with tiny pixel changes.** Each hard image is added twice more, with ±3 pixel noise, a small brightness shift and JPEG re-compression, so the model can learn that such tiny changes must not change the answer.
+4. **Gentle training.** It starts from the trained YOLO11s weights with a small learning rate (SGD, `lr0=0.002`), so it adjusts instead of forgetting what it already knows.
+
+Only training images are mined and copied. Both models are then compared on the same test images: the section 4 test split plus the HERIDAL test split.
+""")
+code(r"""
+import cv2
+
+def heridal_group(stem):
+    m = re.match(r"(?:train|valid|test)_([A-Za-z]+)_(\d+)", stem)
+    return f"heridal_{m.group(1)}_{int(m.group(2)) // 10}" if m else "heridal_" + stem
+
+def label_text(boxes):
+    return "".join(f"{int(c)} {x:.6f} {y:.6f} {w:.6f} {h:.6f}\n" for c, x, y, w, h in boxes)
+
+h_rec = [{**r, "group": heridal_group(r["stem"]), "stratum": "heridal"}
+         for s in ("train", "valid", "test") for r in scan_yolo(ROOT["heridal"] / s / "images", ROOT["heridal"] / s / "labels", "heridal")]
+if CFG["per_source_cap"]:
+    h_rec = random.Random(SEED).sample(h_rec, min(CFG["per_source_cap"], len(h_rec)))
+by_path.update({r["path"]: r for r in h_rec})
+hdf = pd.DataFrame([{"path": r["path"], "stratum": r["stratum"], "group": r["group"],
+                     "humans": int((r["boxes"][:, 0] == 0).sum()), "animals": 0} for r in h_rec])
+hdf["empty"] = hdf.humans == 0
+hdf["split"] = grouped_split(hdf)
+assert hdf.groupby("group").split.nunique().max() == 1, "a group leaked across splits"
+all9 = pd.concat([df, hdf], ignore_index=True)
+
+FT, HARD_EMPTY_CONF, COUNT_CONF, HARD_COPIES = "yolo11s_ft", 0.15, 0.3, 2
+FT_DIR = SCRATCH / "yolo_ft"; shutil.rmtree(FT_DIR, ignore_errors=True)
+shutil.copytree(YOLO_DIR, FT_DIR, symlinks=True)
+for c in FT_DIR.rglob("*.cache"): c.unlink()
+for row in hdf.itertuples():
+    r = by_path[row.path]; name = f'heridal_{r["stem"]}'
+    os.symlink(row.path, FT_DIR / "images" / row.split / (name + Path(row.path).suffix.lower()))
+    (FT_DIR / "labels" / row.split / (name + ".txt")).write_text(label_text(r["boxes"]))
+FT_YAML = FT_DIR / "data.yaml"; FT_YAML.write_text(DATA_YAML.read_text().replace(str(YOLO_DIR), str(FT_DIR)))
+hdf.groupby("split").agg(images=("path", "size"), groups=("group", "nunique"), humans=("humans", "sum"), empty=("empty", "sum")).loc[["train", "val", "test"]]
+""")
+code(r"""
+def perturb_jpeg(path, rng):
+    a = cv2.imread(path).astype(np.int16)
+    a = a + rng.integers(-3, 4) * 4 + rng.integers(-3, 4, a.shape)
+    ok, enc = cv2.imencode(".jpg", np.clip(a, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(75, 96))])
+    return enc.tobytes()
+
+base = YOLO(TRAINED["yolo11s"][0])
+tr = all9[all9.split == "train"].copy()
+tr_pred = predict_counts(base, tr.path.tolist())
+tr["max_conf"] = [float(p[:, 1].max()) if len(p) else 0.0 for p in tr_pred]
+tr["false_alarm"] = tr["empty"] & (tr.max_conf >= HARD_EMPTY_CONF)
+tr["wrong_count"] = ~tr["empty"] & (counts_at(tr_pred, COUNT_CONF) != tr[["humans", "animals"]].to_numpy()).any(1)
+tr["hard"] = tr.false_alarm | tr.wrong_count
+
+rng = np.random.default_rng(SEED)
+for row in tr[tr.hard].itertuples():
+    r = by_path[row.path]; name = f'{r["source"]}_{r["stem"]}'
+    for k in range(HARD_COPIES):
+        (FT_DIR / "images" / "train" / f"{name}_hard{k}.jpg").write_bytes(perturb_jpeg(row.path, rng))
+        (FT_DIR / "labels" / "train" / f"{name}_hard{k}.txt").write_text(label_text(r["boxes"]))
+print("fine-tune train images:", len(list((FT_DIR / "images" / "train").iterdir())))
+tr.groupby("stratum").agg(train_images=("path", "size"), empty=("empty", "sum"), false_alarms=("false_alarm", "sum"),
+                          wrong_counts=("wrong_count", "sum"), hard=("hard", "sum"))
+""")
+code(r"""
+show = pd.concat([tr[tr.false_alarm].sort_values("max_conf", ascending=False).head(4), tr[tr.wrong_count & (tr.stratum != "heridal")].head(2),
+                  tr[tr.wrong_count & (tr.stratum == "heridal")].head(2)])
+ims = []
+for p in show.path:
+    res = base.predict(p, imgsz=CFG["imgsz"], conf=HARD_EMPTY_CONF, verbose=False)[0]
+    ims.append(draw(p, by_path[p]["boxes"], preds=[{"xyxy": b} for b in res.boxes.xyxy.cpu().numpy().tolist()]))
+grid(ims, [("false alarm on empty" if fa else "wrong count") + f" ({s})" for fa, s in zip(show.false_alarm, show.stratum)], path=OUT / "hard_examples.png")
+""")
+code(r"""
+FT_CFG = dict(full=dict(epochs=30, patience=8, hours=1.5), smoke=dict(epochs=1, patience=1, hours=0.1))[RUN_MODE]
+
+def finetune():
+    args = dict(data=str(FT_YAML), imgsz=CFG["imgsz"], epochs=FT_CFG["epochs"], patience=FT_CFG["patience"], time=FT_CFG["hours"],
+                batch=CFG["batch"]["yolo11s"], device=DEVICE, workers=CFG["workers"], seed=SEED, project=str(RUNS), name=FT, exist_ok=True,
+                flipud=0.5, fliplr=0.5, degrees=10, mixup=0.1, close_mosaic=5, plots=True, verbose=False,
+                optimizer="SGD", lr0=0.002, lrf=0.2, warmup_epochs=1)
+    cmd = ["yolo", "detect", "train", f"model={TRAINED['yolo11s'][0]}"] + [f"{k}={v}" for k, v in args.items()]
+    t0 = time.time()
+    with open(OUT / f"train_{FT}.log", "w") as log:
+        rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
+    print(f"{FT}: exit {rc}, {(time.time() - t0) / 60:.1f} min")
+    assert rc == 0, open(OUT / f"train_{FT}.log").read()[-3000:]
+    return RUNS / FT / "weights" / "best.pt", (time.time() - t0) / 60
+
+TRAINED[FT] = reuse_detector(FT, w) if REUSE and (w := find_weights(FT)) else finetune()
+shutil.copy(TRAINED[FT][0], OUT / f"{FT}_best.pt")
+""")
+code(r"""
+def noisy_bgr(path, rng, amp=2):
+    a = cv2.imread(path).astype(np.int16)   # same decoder Ultralytics uses for file paths
+    return np.clip(a + rng.integers(-amp, amp + 1, a.shape), 0, 255).astype(np.uint8)
+
+def predict_counts_noisy(model, paths, rng, conf_floor=0.05):
+    out = []
+    for i in range(0, len(paths), 32):
+        batch = [noisy_bgr(p, rng) for p in paths[i:i + 32]]
+        for res in model.predict(batch, imgsz=CFG["imgsz"], conf=conf_floor, device=DEVICE.split(",")[0] if N_GPU else "cpu", verbose=False):
+            out.append(np.c_[res.boxes.cls.cpu().numpy(), res.boxes.conf.cpu().numpy()])
+    return out
+
+v9, t9 = all9[all9.split == "val"], all9[all9.split == "test"]
+vy9, ty9 = v9[["humans", "animals"]].to_numpy(), t9[["humans", "animals"]].to_numpy()
+src = np.where(t9.stratum == "heridal", "HERIDAL", "SARD+WAID"); empty9 = ty9.sum(1) == 0
+ft_rows = []
+for n in ("yolo11s", FT):
+    model = YOLO(TRAINED[n][0])
+    m = model.val(data=str(FT_YAML), split="test", imgsz=CFG["imgsz"], batch=16, device=DEVICE.split(",")[0] if N_GPU else "cpu",
+                  project=str(RUNS), name=f"{n}_ft_test", exist_ok=True, plots=False, verbose=False)
+    vpred = predict_counts(model, v9.path.tolist())
+    conf = float(min(CONF_GRID, key=lambda c: np.abs(counts_at(vpred, c) - vy9).sum()))
+    tc = counts_at(predict_counts(model, t9.path.tolist()), conf); exact = (tc == ty9).all(1)
+    stable = (counts_at(predict_counts_noisy(model, t9.path.tolist(), np.random.default_rng(SEED)), conf) == tc).all(1)
+    ft_rows.append({"model": n, "mAP50": m.box.map50, "mAP50-95": m.box.map, "mAP50 human": dict(zip(m.box.ap_class_index, m.box.ap50)).get(0, np.nan),
+                    "count exact": exact.mean(), **{f"count exact {s}": exact[src == s].mean() for s in ("SARD+WAID", "HERIDAL")},
+                    "count MAE human": np.abs(tc - ty9)[:, 0].mean(), "empty-field acc": (tc[empty9].sum(1) == 0).mean(),
+                    **{f"empty-field acc {s}": (tc[empty9 & (src == s)].sum(1) == 0).mean() for s in ("SARD+WAID", "HERIDAL")},
+                    "noise-stable counts": stable.mean(), "conf": conf})
+ft_bench = pd.DataFrame(ft_rows).set_index("model")
+ft_bench.to_csv(OUT / "benchmark_finetune.csv")
+summary["finetune_experiment"] = ft_bench.reset_index().to_dict("records")
+(OUT / "metrics.json").write_text(json.dumps(summary, indent=2, default=float))
+ft_bench.round(3).T
+""")
+md(r"""
+### 9a. Result: why the fine-tuned model is not shipped
+
+- **Better on average.** On the combined test set the fine-tuned model has a higher mAP50-95 (0.517 against 0.488), counts faint HERIDAL people right more often (40% against 25% exact) and has a smaller human count error (0.32 against 0.54).
+- **Not better at the problem it was meant to fix.** On the original SARD+WAID test images its exact counts (85.9% against 86.3%) and empty-field accuracy are slightly lower, and its counts are no more stable under ±2 pixel noise (97.0% against 97.3%).
+- **The app's two sample photos got worse.** On the "empty field" sample (dark leaves) it now sees a human even in the unmodified photo, with 0.34 confidence, and in 17 of 18 copies with ±1–4 pixel noise. The shipped model sees none in the original, but one in 14 of 18 noisy copies. On the "humans" sample the faint second person drops from 0.41–0.60 confidence to 0.30–0.49, closer to the cut-off.
+- **Why.** The leaf patches and the faint people still get confidences in the same range, about 0.25–0.50, so no single cut-off can keep one and drop the other. Fixing that would need much more data of exactly these cases, or a detector that looks at the photo in more detail (a higher input resolution).
+
+So the apps keep the YOLO11s chosen in section 6 and saved in `field_model.p`. This section stays in the notebook as a documented experiment.
 """)
 
 nb = nbf.v4.new_notebook(cells=CELLS, metadata={
