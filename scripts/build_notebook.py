@@ -30,7 +30,7 @@ Section 9 is an optional extension after the required steps: fine-tuning the cho
 md("## 0. Installing and importing libraries")
 code(r"""
 import subprocess, sys
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "ultralytics", "onnx", "onnxruntime", "onnxslim", "kagglehub"], check=False)
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "ultralytics", "onnx", "onnxruntime", "onnxslim", "kagglehub", "ipywidgets"], check=False)
 """)
 code(r"""
 import os, re, io, json, glob, time, random, shutil, pickle, platform
@@ -54,6 +54,13 @@ from sklearn.metrics import roc_auc_score, confusion_matrix, ConfusionMatrixDisp
 import onnx, onnxruntime as ort
 import ultralytics
 from ultralytics import YOLO
+import ipywidgets as widgets
+from IPython.display import display, clear_output
+try:
+    from google.colab import output as colab_output
+    colab_output.enable_custom_widget_manager()
+except ImportError:
+    pass
 
 RUN_MODE = os.environ.get("FEM_RUN_MODE", "full")   # "smoke" = tiny run that only checks the pipeline
 SEED = 42
@@ -686,6 +693,100 @@ for n in DETECTORS:
     for f in (RUNS / n).glob("*.png"): shutil.copy(f, OUT / f"{n}_{f.name}")
     for f in (RUNS / f"{n}_test").glob("*.png"): shutil.copy(f, OUT / f"{n}_test_{f.name}")
 sorted(p.name for p in OUT.iterdir())
+""")
+
+md(r"""
+## 8b. Testing the saved model inside the notebook
+
+This section keeps evaluation self-contained. Choose one of the prepared held-out examples, or drag and drop one or more images into the uploader. The widget uses the **reloaded `field_model.p` from section 8**, then shows the relevance decision, human and animal counts, confidence score and annotated image without leaving the notebook.
+
+The prepared gallery includes humans, sheep/cattle, empty fields and off-topic photos so an evaluator can test every output state immediately.
+""")
+code(r"""
+N_PRESET = 3 if RUN_MODE == "full" else 1
+human_examples = test[test.humans > 0].sort_values(["humans", "path"], ascending=[False, True]).path.head(N_PRESET).tolist()
+animal_examples = test[test.animals > 0].sort_values(["animals", "path"], ascending=[False, True]).path.head(N_PRESET).tolist()
+empty_examples = test[test["empty"]].sort_values("path").path.head(N_PRESET).tolist()
+off_topic_examples = [(f"Off-topic ({source})", paths[0]) for source, paths in OFFTOPIC.items()]
+
+assert len(human_examples) == len(animal_examples) == len(empty_examples) == N_PRESET
+assert len(off_topic_examples) == len(OFFTOPIC)
+PRESET_IMAGES = (
+    [(f"Humans {i + 1}", p) for i, p in enumerate(human_examples)]
+    + [(f"Sheep/cattle {i + 1}", p) for i, p in enumerate(animal_examples)]
+    + [(f"Empty field {i + 1}", p) for i, p in enumerate(empty_examples)]
+    + off_topic_examples
+)
+assert PRESET_IMAGES, "No prepared examples were found"
+
+gallery_images = [ImageOps.exif_transpose(Image.open(p)).convert("RGB") for _, p in PRESET_IMAGES]
+grid(gallery_images, [label for label, _ in PRESET_IMAGES], cols=4, size=3)
+""")
+code(r"""
+def show_notebook_prediction(img, name):
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    result = predict_field(img, reloaded, re_sessions)
+    annotated = draw(img, preds=result["detections"])
+    counts = result["counts"] or {"human": 0, "animal": 0}
+    print(
+        f"{name}\n"
+        f"result: {result['status']} | humans: {counts.get('human', 0)} | "
+        f"animals: {counts.get('animal', 0)} | relevance score: {result['gate_score']:.3f}"
+    )
+    preview = annotated.copy()
+    preview.thumbnail((900, 650))
+    display(preview)
+
+selector = widgets.Dropdown(
+    options=[(label, path) for label, path in PRESET_IMAGES],
+    description="Preset:",
+    layout=widgets.Layout(width="70%"),
+)
+run_preset = widgets.Button(description="Run preset", button_style="primary", icon="play")
+uploader = widgets.FileUpload(
+    accept="image/*",
+    multiple=True,
+    description="Drop / choose images",
+    icon="upload",
+    layout=widgets.Layout(width="260px"),
+)
+output = widgets.Output()
+
+def on_run_preset(_):
+    with output:
+        clear_output(wait=True)
+        label = next(label for label, path in PRESET_IMAGES if path == selector.value)
+        show_notebook_prediction(Image.open(selector.value), label)
+
+def uploaded_files(value):
+    if isinstance(value, dict):  # ipywidgets 7
+        return [(name, item["content"]) for name, item in value.items()]
+    return [(item["name"], item["content"]) for item in value]  # ipywidgets 8
+
+assert uploaded_files({"test.jpg": {"content": memoryview(b"abc")}})[0][0] == "test.jpg"
+assert uploaded_files(({"name": "test.jpg", "content": memoryview(b"abc")},))[0][0] == "test.jpg"
+
+def on_upload(change):
+    files = uploaded_files(change["new"])
+    if not files:
+        return
+    with output:
+        clear_output(wait=True)
+        for name, content in files:
+            try:
+                show_notebook_prediction(Image.open(io.BytesIO(bytes(content))), name)
+            except Exception as exc:
+                print(f"{name}: could not read image ({exc})")
+
+run_preset.on_click(on_run_preset)
+uploader.observe(on_upload, names="value")
+display(widgets.VBox([
+    widgets.HTML("<b>Prepared examples</b>"),
+    widgets.HBox([selector, run_preset]),
+    widgets.HTML("<b>Your images</b> — drag files onto the upload control or click it to browse."),
+    uploader,
+    output,
+]))
 """)
 
 md(r"""
