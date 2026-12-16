@@ -9,7 +9,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Open http://localhost:8501. Add `?sample=sheep` (or any file name in `samples/` without `.jpg`) to preselect a sample.
+Open http://localhost:8501. Add `?sample=sheep_cattle_1` (or any file name in `samples/` without `.jpg`) to preselect a sample.
 
 ## Deploy to Streamlit Community Cloud
 

@@ -15,6 +15,19 @@ ROOT = Path(__file__).resolve().parents[1]
 P = ROOT / "models" / "field_model.p"
 
 
+def samples():
+    """Prepared examples, in the same order and with the same labels as the notebook's section 8b gallery."""
+    gallery = ROOT / "samples" / "gallery.json"
+    if gallery.exists():
+        items = json.loads(gallery.read_text())
+    else:
+        items = [{"file": p.name, "label": p.stem.replace("_", " ")} for p in sorted((ROOT / "samples").glob("*.jpg"))]
+    missing = [i["file"] for i in items if not (ROOT / "samples" / i["file"]).exists()]
+    if missing:
+        sys.exit(f"samples missing: {missing}")
+    return items
+
+
 def main():
     raw = P.read_bytes()
     b = pickle.loads(raw)
@@ -45,7 +58,7 @@ def main():
         "class_names": {str(k): v for k, v in b["class_names"].items()},
         "benchmarks": b["benchmarks"],
         "created": b["created"],
-        "samples": sorted(p.name for p in (ROOT / "samples").glob("*.jpg")),
+        "samples": samples(),
     }
     out = ROOT / "web" / "model.json"
     out.write_text(json.dumps(meta, indent=1, default=float))

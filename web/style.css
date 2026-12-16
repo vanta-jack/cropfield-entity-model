@@ -26,6 +26,12 @@ label.field { display: block; font-size: 14px; margin: 1.25rem 0 .25rem; }
 select { width: 100%; background: var(--bg2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2331333f' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right .75rem center;
   border: 0; border-radius: .5rem; padding: .6rem 2.5rem .6rem .75rem; font: inherit; color: inherit; appearance: none; cursor: pointer; }
 select:disabled, .drop:has(input:disabled) { opacity: .6; cursor: default; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .75rem; margin-top: .75rem; }
+.thumb { background: var(--bg2); border: 2px solid transparent; border-radius: .5rem; padding: 0; overflow: hidden; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.thumb img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.thumb span { display: block; font-size: 13px; padding: .25rem .5rem; }
+.thumb:hover:not(:disabled), .thumb.active { border-color: var(--accent); }
+.thumb:disabled { opacity: .6; cursor: default; }
 #loading { margin-top: 1.5rem; }
 .progress { height: .5rem; background: var(--bg2); border-radius: .25rem; overflow: hidden; }
 .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }

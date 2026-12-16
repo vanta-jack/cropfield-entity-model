@@ -119,11 +119,53 @@
  },
  "created": "2026-12-08 17:47:42",
  "samples": [
-  "cattle.jpg",
-  "closeup_off_topic.jpg",
-  "empty_field.jpg",
-  "humans_in_field.jpg",
-  "sheep.jpg",
-  "street_photo_off_topic.jpg"
+  {
+   "file": "humans_1.jpg",
+   "label": "Humans 1"
+  },
+  {
+   "file": "humans_2.jpg",
+   "label": "Humans 2"
+  },
+  {
+   "file": "humans_3.jpg",
+   "label": "Humans 3"
+  },
+  {
+   "file": "sheep_cattle_1.jpg",
+   "label": "Sheep/cattle 1"
+  },
+  {
+   "file": "sheep_cattle_2.jpg",
+   "label": "Sheep/cattle 2"
+  },
+  {
+   "file": "sheep_cattle_3.jpg",
+   "label": "Sheep/cattle 3"
+  },
+  {
+   "file": "empty_field_1.jpg",
+   "label": "Empty field 1"
+  },
+  {
+   "file": "empty_field_2.jpg",
+   "label": "Empty field 2"
+  },
+  {
+   "file": "empty_field_3.jpg",
+   "label": "Empty field 3"
+  },
+  {
+   "file": "off_topic_selfie.jpg",
+   "label": "Off-topic (selfie)"
+  },
+  {
+   "file": "off_topic_coco.jpg",
+   "label": "Off-topic (coco)"
+  },
+  {
+   "file": "off_topic_agri.jpg",
+   "label": "Off-topic (agri)"
+  }
  ]
 }

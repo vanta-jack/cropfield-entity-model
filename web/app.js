@@ -57,8 +57,14 @@ function renderSidebar() {
   table($("bench-det"), M.benchmarks.detector, "model", ["mAP50", "mAP50-95", "count exact", "empty-field acc", "CPU ms/img"]);
   table($("bench-gate"), M.benchmarks.gate, "method", ["in-domain pass", "off-topic reject", "AUROC"]);
   $("trained").textContent = `Trained ${M.created}`;
-  const sel = $("sample");
-  for (const f of M.samples) sel.add(new Option(f.replace(/\.jpg$/, "").replaceAll("_", " "), f));
+  const sel = $("sample"), gallery = $("gallery");
+  for (const { file, label } of M.samples) {
+    sel.add(new Option(label, file));
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "thumb"; b.dataset.file = file; b.disabled = true;
+    b.innerHTML = `<img src="samples/${file}" alt="" loading="lazy"><span>${label}</span>`;
+    gallery.append(b);
+  }
 }
 
 // PIL Image.resize(..., BILINEAR): separable triangle filter widened by the downscale factor (antialiased).
@@ -223,14 +229,20 @@ function wireUp() {
   drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); if (!file.disabled) useFile(e.dataTransfer.files[0]); });
+  const thumbs = [...document.querySelectorAll(".thumb")];
   sel.addEventListener("change", async () => {
     file.value = ""; $("file-name").textContent = "JPG, PNG, WEBP · runs in your browser, nothing is uploaded";
+    for (const t of thumbs) t.classList.toggle("active", t.dataset.file === sel.value);
     if (!sel.value) { $("result").hidden = true; return; }
     run(await (await fetch(`samples/${sel.value}`)).blob());
   });
+  for (const t of thumbs) {
+    t.disabled = false;
+    t.addEventListener("click", () => { sel.value = t.dataset.file; sel.dispatchEvent(new Event("change")); $("result").scrollIntoView({ behavior: "smooth", block: "nearest" }); });
+  }
   file.disabled = sel.disabled = false;
   const wanted = new URLSearchParams(location.search).get("sample");
-  if (wanted && M.samples.includes(`${wanted}.jpg`)) { sel.value = `${wanted}.jpg`; sel.dispatchEvent(new Event("change")); }
+  if (wanted && M.samples.some((s) => s.file === `${wanted}.jpg`)) { sel.value = `${wanted}.jpg`; sel.dispatchEvent(new Event("change")); }
 }
 
 loadModel()

@@ -22,7 +22,7 @@ If the offsets are stale, the page says so instead of running the wrong bytes.
 python -m http.server 8000
 ```
 
-Open http://localhost:8000/?sample=sheep. Opening `index.html` as a file doesn't work, because browsers block `fetch` from `file://`.
+Open http://localhost:8000/?sample=sheep_cattle_1. Opening `index.html` as a file doesn't work, because browsers block `fetch` from `file://`.
 
 ## Limits
 

@@ -11,6 +11,8 @@ md(r"""
 
 > **Warning: GPU runtime required.** The complete pipeline can run in Google Colab with a T4 GPU (in Colab: *Runtime → Change runtime type → T4 GPU*), or faster on Kaggle using its free dual-T4 accelerator. A full run takes an estimated 7–15 hours on a T4-class GPU, and much longer on a CPU.
 >
+> **Tip: test the model without waiting for a full run.** The trained model is directly loadable and testable at [vanta-jack.github.io/cropfield-entity-model](https://vanta-jack.github.io/cropfield-entity-model/). It has the same prepared example gallery as section 8b and accepts your own drone photos by drag-and-drop. It runs in the browser, so nothing is uploaded.
+>
 > **Keep the session running.** Some steps take a long time, especially dataset download (section 1), detector training (section 5) and fine-tuning (section 9). Keep the tab open and the runtime connected until the last cell finishes; if the runtime disconnects, its progress is lost and the notebook has to be run again from the top.
 
 **CPEEL4 end-term machine learning model.** Given a low-altitude drone photo of a field, the model:
