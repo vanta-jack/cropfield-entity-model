@@ -9,9 +9,9 @@ def code(s): CELLS.append(nbf.v4.new_code_cell(s.strip("\n")))
 md(r"""
 # Field Entity Model: humans and unwanted animals from a drone's view
 
-> **Warning: GPU runtime required.** Run this notebook on a GPU with at least an NVIDIA T4 (in Colab: *Runtime → Change runtime type → T4 GPU*). On a CPU, training can take many hours.
+> **Warning: GPU runtime required.** Run this notebook on a GPU with at least an NVIDIA T4 (in Colab: *Runtime → Change runtime type → T4 GPU*). A full run takes an estimated 7–15 hours on a T4-class GPU, and much longer on a CPU.
 >
-> **Keep the session running.** Some steps take a long time, especially dataset download (section 1), detector training (section 5) and fine-tuning (section 9), which can each run for an hour or more. Keep the tab open and the runtime connected until the last cell finishes; if the runtime disconnects, its progress is lost and the notebook has to be run again from the top.
+> **Keep the session running.** Some steps take a long time, especially dataset download (section 1), detector training (section 5) and fine-tuning (section 9). Keep the tab open and the runtime connected until the last cell finishes; if the runtime disconnects, its progress is lost and the notebook has to be run again from the top.
 
 **CPEEL4 end-term machine learning model.** Given a low-altitude drone photo of a field, the model:
 
@@ -389,7 +389,7 @@ gates = {}
 for m in GATE_METHODS:
     t0 = time.time(); g = fit_gate(m, E["train"])
     g["threshold"] = float(np.quantile(gate_score(g, E["val"]), 0.95))
-    gates[m] = g; print(f"{m:16s} fit in {time.time() - t0:.1f}s, threshold={g['threshold']:.4f}")
+    gates[m] = g; print(f"{m:16s} threshold={g['threshold']:.4f}")
 """)
 
 md(r"""
@@ -397,7 +397,7 @@ md(r"""
 
 Both start from COCO-pretrained weights and are fine-tuned with identical settings at 640 px, the native tile size of SARD and close to WAID's. Vertical flips and rotation are added because a drone view has no fixed "up".
 
-**Reusing trained weights.** Training both detectors takes about 7 GPU hours. That was done once on 2× NVIDIA T4 GPUs (Kaggle), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
+**Reusing trained weights.** Training both detectors was done once on 2× NVIDIA T4 GPUs (Kaggle), and the resulting `best.pt` files and training logs were saved as the dataset [`justinencabo/field-entity-model-weights`](https://www.kaggle.com/datasets/justinencabo/field-entity-model-weights). If that dataset is attached, the notebook loads those weights instead of retraining, and everything after this point (evaluation, choosing the winner, saving the pickle) still runs here. Set `FEM_REUSE_WEIGHTS=0`, or leave the dataset out, to train from scratch.
 """)
 code(r"""
 RUNS = SCRATCH / "runs"
@@ -409,7 +409,7 @@ def train_detector(name):
     t0 = time.time()
     with open(OUT / f"train_{name}.log", "w") as log:
         rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
-    print(f"{name}: exit {rc}, {(time.time() - t0) / 60:.1f} min")
+    print(f"{name}: exit {rc}")
     assert rc == 0, open(OUT / f"train_{name}.log").read()[-3000:]
     return RUNS / name / "weights" / "best.pt", (time.time() - t0) / 60
 
@@ -426,7 +426,7 @@ def reuse_detector(name, weights):
     log = weights.parent / f"train_{name}.log"
     if log.exists():
         shutil.copy(log, OUT / f"train_{name}.log")
-    print(f"{name}: reusing {weights} (trained {len(ckpt['train_results']['epoch'])} epochs, {minutes:.0f} min)")
+    print(f"{name}: reusing {weights} (trained {len(ckpt['train_results']['epoch'])} epochs)")
     local = RUNS / name / "weights" / "best.pt"   # inputs are read-only, and ONNX export writes next to the weights
     local.parent.mkdir(parents=True, exist_ok=True); shutil.copy(weights, local)
     return local, minutes
@@ -517,7 +517,7 @@ for n in DETECTORS:
                      **{f"mAP50 {CLASS_NAMES[c]}": m.box.ap50[i] for i, c in enumerate(m.box.ap_class_index)},
                      "count exact": (tc == ty).all(1).mean(), "count MAE human": np.abs(tc - ty)[:, 0].mean(),
                      "count MAE animal": np.abs(tc - ty)[:, 1].mean(), "empty-field acc": (tc[empty].sum(1) == 0).mean(),
-                     "conf": conf, "train min": TRAINED[n][1]})
+                     "conf": conf})
 det_bench = pd.DataFrame(det_rows).set_index("model")
 det_bench
 """)
@@ -781,7 +781,7 @@ def finetune():
     t0 = time.time()
     with open(OUT / f"train_{FT}.log", "w") as log:
         rc = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
-    print(f"{FT}: exit {rc}, {(time.time() - t0) / 60:.1f} min")
+    print(f"{FT}: exit {rc}")
     assert rc == 0, open(OUT / f"train_{FT}.log").read()[-3000:]
     return RUNS / FT / "weights" / "best.pt", (time.time() - t0) / 60
 
