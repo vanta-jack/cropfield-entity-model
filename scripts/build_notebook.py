@@ -84,7 +84,7 @@ CFG = dict(
 )[RUN_MODE]
 DETECTORS = ["yolo11s", "yolo11m"]
 CLASS_NAMES = {0: "human", 1: "animal"}
-PICKLE_LIMIT_MB = 95
+PICKLE_LIMIT_MB = 95   # GitHub rejects files over 100 MB in a standard push; the 5 MB margin keeps field_model.p committable without Git LFS
 
 print(f"mode={RUN_MODE}  gpus={N_GPU} ({[torch.cuda.get_device_name(i) for i in range(N_GPU)]})  device={DEVICE}")
 VERSIONS = {"python": platform.python_version(), "numpy": np.__version__, "torch": torch.__version__,
