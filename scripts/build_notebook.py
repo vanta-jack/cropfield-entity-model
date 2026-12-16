@@ -1,10 +1,17 @@
 """Builds notebooks/field_entity_model.ipynb from the cell list below."""
+import re
 from pathlib import Path
 import nbformat as nbf
 
 CELLS = []
-def md(s): CELLS.append(nbf.v4.new_markdown_cell(s.strip("\n")))
-def code(s): CELLS.append(nbf.v4.new_code_cell(s.strip("\n")))
+def add(cell):
+    # Stable cell ids; section headings get "section-<n>" so links can jump there (Colab: #scrollTo=section-8b).
+    m = re.match(r"#{2,3} (\d+[a-z]?)\.", cell.source)
+    cell.id = f"section-{m.group(1)}" if m else f"cell-{len(CELLS)}"
+    cell.metadata["id"] = cell.id
+    CELLS.append(cell)
+def md(s): add(nbf.v4.new_markdown_cell(s.strip("\n")))
+def code(s): add(nbf.v4.new_code_cell(s.strip("\n")))
 
 md(r"""
 # Field Entity Model: humans and unwanted animals from a drone's view
